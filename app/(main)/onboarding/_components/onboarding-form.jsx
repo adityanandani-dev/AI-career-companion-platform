@@ -51,11 +51,12 @@ const OnboardingForm = ({ industries }) => {
   });
 
   const onSubmit = async (values) => {
+    console.log("entry")
     try {
       const formattedIndustry = `${values.industry}-${values.subIndustry
         .toLowerCase()
         .replace(/ /g, "-")}`;
-
+        console.log(formattedIndustry)
       await updateUserFn({
         ...values,
         industry: formattedIndustry,

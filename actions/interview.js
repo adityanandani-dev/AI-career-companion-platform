@@ -2,11 +2,15 @@
 
 import { db } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import Groq from "groq-sdk";
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+const groq = new Groq({
+  apiKey: process.env.GROQ_API_KEY,
+});
 
+// -----------------------------
+// Generate Quiz
+// -----------------------------
 export async function generateQuiz() {
   const { userId } = await auth();
   if (!userId) throw new Error("Unauthorized");
@@ -20,43 +24,62 @@ export async function generateQuiz() {
   });
 
   if (!user) throw new Error("User not found");
+  if (!user.industry) throw new Error("Complete profile first");
 
   const prompt = `
-    Generate 10 technical interview questions for a ${
-      user.industry
-    } professional${
+You are an expert technical interviewer.
+
+Generate 10 technical interview questions for a ${user.industry} professional${
     user.skills?.length ? ` with expertise in ${user.skills.join(", ")}` : ""
   }.
-    
-    Each question should be multiple choice with 4 options.
-    
-    Return the response in this JSON format only, no additional text:
+
+Each question must:
+- Be multiple choice
+- Have exactly 4 options
+- Have 1 correct answer
+- Include a short explanation
+
+Return ONLY valid JSON in this exact format (no markdown, no extra text):
+
+{
+  "questions": [
     {
-      "questions": [
-        {
-          "question": "string",
-          "options": ["string", "string", "string", "string"],
-          "correctAnswer": "string",
-          "explanation": "string"
-        }
-      ]
+      "question": "string",
+      "options": ["string", "string", "string", "string"],
+      "correctAnswer": "string",
+      "explanation": "string"
     }
-  `;
+  ]
+}
+`;
 
   try {
-    const result = await model.generateContent(prompt);
-    const response = result.response;
-    const text = response.text();
-    const cleanedText = text.replace(/```(?:json)?\n?/g, "").trim();
-    const quiz = JSON.parse(cleanedText);
+    const completion = await groq.chat.completions.create({
+      model: "llama-3.3-70b-versatile",
+      messages: [{ role: "user", content: prompt }],
+      temperature: 0.6,
+    });
 
-    return quiz.questions;
+    const rawText = completion.choices[0]?.message?.content;
+    if (!rawText) throw new Error("Empty AI response");
+
+    const cleanedText = rawText.replace(/```(?:json)?/g, "").trim();
+    const parsed = JSON.parse(cleanedText);
+
+    if (!parsed.questions || !Array.isArray(parsed.questions)) {
+      throw new Error("Invalid quiz format");
+    }
+
+    return parsed.questions;
   } catch (error) {
     console.error("Error generating quiz:", error);
     throw new Error("Failed to generate quiz questions");
   }
 }
 
+// -----------------------------
+// Save Quiz Result
+// -----------------------------
 export async function saveQuizResult(questions, answers, score) {
   const { userId } = await auth();
   if (!userId) throw new Error("Unauthorized");
@@ -75,38 +98,42 @@ export async function saveQuizResult(questions, answers, score) {
     explanation: q.explanation,
   }));
 
-  // Get wrong answers
   const wrongAnswers = questionResults.filter((q) => !q.isCorrect);
 
-  // Only generate improvement tips if there are wrong answers
   let improvementTip = null;
+
   if (wrongAnswers.length > 0) {
     const wrongQuestionsText = wrongAnswers
       .map(
         (q) =>
-          `Question: "${q.question}"\nCorrect Answer: "${q.answer}"\nUser Answer: "${q.userAnswer}"`
+          `Question: "${q.question}"
+Correct Answer: "${q.answer}"
+User Answer: "${q.userAnswer}"`
       )
       .join("\n\n");
 
     const improvementPrompt = `
-      The user got the following ${user.industry} technical interview questions wrong:
+The user answered some ${user.industry} technical interview questions incorrectly.
 
-      ${wrongQuestionsText}
+${wrongQuestionsText}
 
-      Based on these mistakes, provide a concise, specific improvement tip.
-      Focus on the knowledge gaps revealed by these wrong answers.
-      Keep the response under 2 sentences and make it encouraging.
-      Don't explicitly mention the mistakes, instead focus on what to learn/practice.
-    `;
+Provide ONE concise improvement tip:
+- Focus on what to study or practice
+- Be encouraging
+- Max 2 sentences
+`;
 
     try {
-      const tipResult = await model.generateContent(improvementPrompt);
+      const tipCompletion = await groq.chat.completions.create({
+        model: "llama-3.3-70b-versatile",
+        messages: [{ role: "user", content: improvementPrompt }],
+        temperature: 0.4,
+      });
 
-      improvementTip = tipResult.response.text().trim();
-      console.log(improvementTip);
+      improvementTip =
+        tipCompletion.choices[0]?.message?.content?.trim() || null;
     } catch (error) {
       console.error("Error generating improvement tip:", error);
-      // Continue without improvement tip if generation fails
     }
   }
 
@@ -128,6 +155,9 @@ export async function saveQuizResult(questions, answers, score) {
   }
 }
 
+// -----------------------------
+// Get Past Assessments
+// -----------------------------
 export async function getAssessments() {
   const { userId } = await auth();
   if (!userId) throw new Error("Unauthorized");
@@ -139,16 +169,10 @@ export async function getAssessments() {
   if (!user) throw new Error("User not found");
 
   try {
-    const assessments = await db.assessment.findMany({
-      where: {
-        userId: user.id,
-      },
-      orderBy: {
-        createdAt: "asc",
-      },
+    return await db.assessment.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "asc" },
     });
-
-    return assessments;
   } catch (error) {
     console.error("Error fetching assessments:", error);
     throw new Error("Failed to fetch assessments");

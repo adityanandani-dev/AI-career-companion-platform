@@ -1,3 +1,6 @@
+"use server";
+
+
 import React from "react";
 import { SignInButton, SignedIn, SignedOut, UserButton } from "@clerk/nextjs";
 import Link from "next/link";
@@ -31,10 +34,10 @@ const Header = async () => {
       <nav className="container mx-auto px-4 h-16 flex items-center justify-between">
         <Link href="/">
           <Image
-            src="/logo.png"
+            src="/logo2.png"
             alt="website logo Image"
-            width={200}
-            height={60}
+            width={400}
+            height={180}
             className="h-12 py-1 w-auto object-contain"
           ></Image>
         </Link>
@@ -78,6 +81,28 @@ const Header = async () => {
                     <GraduationCap className="h-4 w-4" />
                     <span>Interview Prep</span>
                   </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem>
+                  <a
+                    href="http://localhost:5173"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2"
+                  >
+                    <PenBox className="h-4 w-4" />
+                    <span>Roadmap Generator</span>
+                  </a>
+                </DropdownMenuItem>
+                <DropdownMenuItem>
+                  <a
+                    href="http://localhost:5175"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2"
+                  >
+                    <PenBox className="h-4 w-4" />
+                    <span>Resume Parser and Skill Analysis</span>
+                  </a>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

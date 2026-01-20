@@ -35,11 +35,11 @@ export default function Quiz() {
     setData: setResultData,
   } = useFetch(saveQuizResult);
 
-  useEffect(() => {
-    if (quizData) {
-      setAnswers(new Array(quizData.length).fill(null));
-    }
-  }, [quizData]);
+  // useEffect(() => {
+  //   if (quizData) {
+  //     setAnswers(new Array(quizData.length).fill(null));
+  //   }
+  // }, [quizData]);
 
   const handleAnswer = (answer) => {
     const newAnswers = [...answers];
@@ -97,6 +97,20 @@ export default function Quiz() {
     );
   }
 
+  const handleStartQuiz = async () => {
+    try {
+      const res = await generateQuizFn(); // calls your server action
+      const quiz = res ?? quizData;
+      
+      if (quiz && Array.isArray(quiz)) {
+        setAnswers(new Array(quiz.length).fill(null));
+        toast.success("Quiz generated!");
+      }
+    } catch (error) {
+      toast.error(error.message || "Failed to generate quiz");
+    }
+  };
+
   if (!quizData) {
     return (
       <Card className="mx-2">
@@ -110,7 +124,10 @@ export default function Quiz() {
           </p>
         </CardContent>
         <CardFooter>
-          <Button onClick={generateQuizFn} className="w-full">
+          <Button
+            onClick={handleStartQuiz}
+            className="w-full"
+          >
             Start Quiz
           </Button>
         </CardFooter>
@@ -128,13 +145,13 @@ export default function Quiz() {
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        <p className="text-lg font-medium">{question.question}</p>
+        <p className="text-lg font-medium">{question?.question}</p>
         <RadioGroup
           onValueChange={handleAnswer}
           value={answers[currentQuestion]}
           className="space-y-2"
         >
-          {question.options.map((option, index) => (
+          {question?.options.map((option, index) => (
             <div key={index} className="flex items-center space-x-2">
               <RadioGroupItem value={option} id={`option-${index}`} />
               <Label htmlFor={`option-${index}`}>{option}</Label>
@@ -145,7 +162,7 @@ export default function Quiz() {
         {showExplanation && (
           <div className="mt-4 p-4 bg-muted rounded-lg">
             <p className="font-medium">Explanation:</p>
-            <p className="text-muted-foreground">{question.explanation}</p>
+            <p className="text-muted-foreground">{question?.explanation}</p>
           </div>
         )}
       </CardContent>
